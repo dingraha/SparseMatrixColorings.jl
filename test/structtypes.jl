@@ -1,0 +1,155 @@
+using JSON3
+using SparseMatrixColorings
+using SparseMatrixColorings: AbstractOrder
+using StructTypes
+using Test
+
+# ── Helper: round-trip through JSON3 ──────────────────────────────────────────
+
+function roundtrip(x::T) where {T}
+    return JSON3.read(JSON3.write(x), T)
+end
+
+# ── Helper struct: round-trip through an abstract-typed field ─────────────────
+# JSON3 only emits the "type" discriminator key when serializing through a field
+# declared as an abstract type.  This struct lets us test that path for AbstractOrder.
+
+struct _OrderContainer
+    order::AbstractOrder
+end
+StructTypes.StructType(::Type{_OrderContainer}) = StructTypes.Struct()
+
+# ── NaturalOrder ──────────────────────────────────────────────────────────────
+
+@testset "NaturalOrder round-trip" begin
+    @test roundtrip(NaturalOrder()) isa NaturalOrder
+end
+
+# ── LargestFirst ──────────────────────────────────────────────────────────────
+
+@testset "LargestFirst round-trip" begin
+    @test roundtrip(LargestFirst()) isa LargestFirst
+end
+
+# ── DynamicDegreeBasedOrder ───────────────────────────────────────────────────
+# All three type parameters (degtype, direction, reproduce_colpack) must survive
+# the round-trip.  The convenience constructors IncidenceDegree, SmallestLast,
+# and DynamicLargestFirst each fix a specific (degtype, direction) combination.
+
+@testset "DynamicDegreeBasedOrder round-trip" begin
+    for order in [
+        IncidenceDegree(),                          # {    :back, :low2high, false}
+        SmallestLast(),                             # {    :back, :high2low, false}
+        DynamicLargestFirst(),                      # { :forward, :low2high, false}
+        IncidenceDegree(; reproduce_colpack=true),  # {    :back, :low2high,  true}
+    ]
+        rt = roundtrip(order)
+        @test typeof(rt) == typeof(order)
+    end
+end
+
+# ── AbstractOrder type discriminator ─────────────────────────────────────────
+# When an order is written via a field typed as AbstractOrder, JSON3 must emit
+# a "type" key so the correct subtype can be selected on reading.
+
+@testset "AbstractOrder via abstract-typed field" begin
+    for order in [
+        NaturalOrder(),
+        LargestFirst(),
+        IncidenceDegree(),
+        SmallestLast(),
+        DynamicLargestFirst(),
+    ]
+        container = _OrderContainer(order)
+        json      = JSON3.write(container)
+        recovered = JSON3.read(json, _OrderContainer)
+
+        @test recovered.order isa typeof(order)
+
+        obj = JSON3.read(json)
+        @test haskey(obj[:order], :type)
+        @test obj[:order][:type] == String(nameof(typeof(order)))
+    end
+end
+
+# ── GreedyColoringAlgorithm round-trip ────────────────────────────────────────
+
+@testset "GreedyColoringAlgorithm round-trip" begin
+    # Default: decompression=:direct, NaturalOrder(), postprocessing=false
+    alg = GreedyColoringAlgorithm()
+    rt  = roundtrip(alg)
+    @test rt isa GreedyColoringAlgorithm
+    @test rt.orders      == (NaturalOrder(),)
+    @test rt.postprocessing == false
+
+    # Single non-default order
+    for order in [LargestFirst(), IncidenceDegree(), SmallestLast(), DynamicLargestFirst()]
+        alg = GreedyColoringAlgorithm(order)
+        rt  = roundtrip(alg)
+        @test rt.orders[1] isa typeof(order)
+    end
+
+    # postprocessing=true is preserved
+    alg = GreedyColoringAlgorithm(; postprocessing=true)
+    rt  = roundtrip(alg)
+    @test rt.postprocessing == true
+
+    # Multiple orders in a tuple
+    alg = GreedyColoringAlgorithm((NaturalOrder(), LargestFirst()))
+    rt  = roundtrip(alg)
+    @test length(rt.orders) == 2
+    @test rt.orders[1] isa NaturalOrder
+    @test rt.orders[2] isa LargestFirst
+end
+
+# ── GreedyColoringAlgorithm JSON structure ────────────────────────────────────
+# White-box check: verify the serialized JSON has the expected shape so that
+# external tools (e.g. a Python client) can produce compatible JSON.
+
+@testset "GreedyColoringAlgorithm JSON structure" begin
+    alg = GreedyColoringAlgorithm(LargestFirst(); postprocessing=false)
+    obj = JSON3.read(JSON3.write(alg))
+
+    @test obj[:decompression]       == "direct"
+    @test obj[:postprocessing]      == false
+    @test length(obj[:orders])      == 1
+    @test obj[:orders][1][:type]    == "LargestFirst"
+
+    # DynamicDegreeBasedOrder fields are encoded as strings / bool
+    alg2 = GreedyColoringAlgorithm(IncidenceDegree())
+    obj2 = JSON3.read(JSON3.write(alg2))
+    @test obj2[:orders][1][:degtype]           == "back"
+    @test obj2[:orders][1][:direction]         == "low2high"
+    @test obj2[:orders][1][:reproduce_colpack] == false
+end
+
+# ── GreedyColoringAlgorithm from hand-written JSON ────────────────────────────
+# Simulates an external tool (e.g. Python) constructing the JSON manually.
+
+@testset "GreedyColoringAlgorithm from hand-written JSON" begin
+    json = """
+    {
+        "decompression": "direct",
+        "orders":        [{"type": "LargestFirst"}],
+        "postprocessing": false
+    }
+    """
+    alg = JSON3.read(json, GreedyColoringAlgorithm)
+    @test alg isa GreedyColoringAlgorithm
+    @test alg.orders[1]     isa LargestFirst
+    @test alg.postprocessing == false
+
+    # DynamicDegreeBasedOrder from hand-written JSON
+    json2 = """
+    {
+        "decompression": "direct",
+        "orders":        [{"type": "DynamicDegreeBasedOrder",
+                           "degtype": "back",
+                           "direction": "low2high",
+                           "reproduce_colpack": false}],
+        "postprocessing": false
+    }
+    """
+    alg2 = JSON3.read(json2, GreedyColoringAlgorithm)
+    @test alg2.orders[1] isa DynamicDegreeBasedOrder{:back, :low2high, false}
+end

@@ -6,6 +6,7 @@ using Test
 
 # Load package extensions to test them with JET
 using Colors: Colors
+using StructTypes: StructTypes
 
 include("utils.jl")
 
@@ -62,6 +63,9 @@ include("utils.jl")
             end
             @testset "Visualization" begin
                 include("show_colors.jl")
+            end
+            @testset "StructTypes" begin
+                include("structtypes.jl")
             end
         end
         @testset verbose = true "Correctness" begin
