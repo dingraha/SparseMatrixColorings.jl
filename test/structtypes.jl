@@ -129,6 +129,7 @@ end
 @testset "GreedyColoringAlgorithm from hand-written JSON" begin
     json = """
     {
+        "type":          "GreedyColoringAlgorithm",
         "decompression": "direct",
         "orders":        [{"type": "LargestFirst"}],
         "postprocessing": false
@@ -142,6 +143,7 @@ end
     # DynamicDegreeBasedOrder from hand-written JSON
     json2 = """
     {
+        "type":          "GreedyColoringAlgorithm",
         "decompression": "direct",
         "orders":        [{"type": "DynamicDegreeBasedOrder",
                            "degtype": "back",
