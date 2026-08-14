@@ -173,10 +173,10 @@ end
         }
     }
     """
-    ad = read_ad(json)
-    @test ad isa AutoSparse
-    @test ad.dense_ad                         isa AutoZygote
-    @test ad.sparsity_detector                isa NoSparsityDetector
+    ad = ADTypes.read_ad(json)
+    @test ad isa ADTypes.AutoSparse
+    @test ad.dense_ad                         isa ADTypes.AutoZygote
+    @test ad.sparsity_detector                isa ADTypes.NoSparsityDetector
     @test ad.coloring_algorithm               isa GreedyColoringAlgorithm
     @test ad.coloring_algorithm.orders[1]     isa LargestFirst
     @test ad.coloring_algorithm.postprocessing == false
