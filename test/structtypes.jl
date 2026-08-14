@@ -1,3 +1,4 @@
+using ADTypes: ADTypes
 using JSON3
 using SparseMatrixColorings
 using SparseMatrixColorings: AbstractOrder
@@ -155,3 +156,53 @@ end
     alg2 = JSON3.read(json2, GreedyColoringAlgorithm)
     @test alg2.orders[1] isa DynamicDegreeBasedOrder{:back, :low2high, false}
 end
+
+# ── read_ad AutoSparse with GreedyColoringAlgorithm from hand-written JSON ────
+
+@testset "read_ad AutoSparse with GreedyColoringAlgorithm from hand-written JSON" begin
+    json = """
+    {
+        "type": "AutoSparse",
+        "dense_ad":           {"type": "AutoZygote"},
+        "sparsity_detector":  {"type": "NoSparsityDetector"},
+        "coloring_algorithm": {
+            "type":           "GreedyColoringAlgorithm",
+            "decompression":  "direct",
+            "orders":         [{"type": "LargestFirst"}],
+            "postprocessing": false
+        }
+    }
+    """
+    ad = read_ad(json)
+    @test ad isa AutoSparse
+    @test ad.dense_ad                         isa AutoZygote
+    @test ad.sparsity_detector                isa NoSparsityDetector
+    @test ad.coloring_algorithm               isa GreedyColoringAlgorithm
+    @test ad.coloring_algorithm.orders[1]     isa LargestFirst
+    @test ad.coloring_algorithm.postprocessing == false
+end
+
+@testset "write_ad AutoSparse with GreedyColoringAlgorithm" begin
+    ad = ADTypes.AutoSparse(ADTypes.AutoZygote(); coloring_algorithm=GreedyColoringAlgorithm(LargestFirst()))
+    obj = JSON3.read(ADTypes.write_ad(ad))
+    @test obj[:coloring_algorithm][:type]             == "GreedyColoringAlgorithm"
+    @test obj[:coloring_algorithm][:decompression]    == "direct"
+    @test obj[:coloring_algorithm][:postprocessing]   == false
+    @test obj[:coloring_algorithm][:orders][1][:type] == "LargestFirst"
+end
+
+@testset "round-trip AutoSparse with GreedyColoringAlgorithm" begin
+    for order in [NaturalOrder(), LargestFirst(), IncidenceDegree()]
+        ad = ADTypes.AutoSparse(ADTypes.AutoZygote(); coloring_algorithm=GreedyColoringAlgorithm(order))
+        rt = roundtrip(ad)
+        @test rt.coloring_algorithm isa GreedyColoringAlgorithm
+        @test rt.coloring_algorithm.orders[1] isa typeof(order)
+        @test rt.coloring_algorithm.postprocessing == false
+    end
+
+    # postprocessing=true survives the round-trip
+    ad = ADTypes.AutoSparse(ADTypes.AutoZygote(); coloring_algorithm=GreedyColoringAlgorithm(; postprocessing=true))
+    rt = roundtrip(ad)
+    @test rt.coloring_algorithm.postprocessing == true
+end
+
