@@ -4,6 +4,10 @@ using JET
 using SparseMatrixColorings
 using Test
 
+# Load optional extensions for StructUtils/JSON tests
+using JSON: JSON
+using StructUtils: StructUtils
+
 # Load package extensions to test them with JET
 using Colors: Colors
 
@@ -91,6 +95,9 @@ include("utils.jl")
             @testset "Allocations" begin
                 include("allocations.jl")
             end
+        end
+        @testset "StructUtils" begin
+            include("structutils.jl")
         end
     end
 end
