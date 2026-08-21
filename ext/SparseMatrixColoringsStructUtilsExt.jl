@@ -1,8 +1,16 @@
 module SparseMatrixColoringsStructUtilsExt
 
+using ADTypes: register_coloring_algorithm_type!
 using SparseMatrixColorings
 using SparseMatrixColorings: AbstractOrder
 using StructUtils: StructUtils
+
+function __init__()
+    register_coloring_algorithm_type!(
+        :GreedyColoringAlgorithm, SparseMatrixColorings.GreedyColoringAlgorithm
+    )
+    return nothing
+end
 
 # ── AbstractOrder type discriminator ─────────────────────────────────────────
 #

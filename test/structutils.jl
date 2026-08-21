@@ -101,6 +101,11 @@ end
     @test length(rt.orders) == 2
     @test rt.orders[1] isa NaturalOrder
     @test rt.orders[2] isa LargestFirst
+
+    # :substitution decompression type parameter is preserved
+    alg = GreedyColoringAlgorithm(; decompression=:substitution)
+    rt  = roundtrip(alg)
+    @test rt isa GreedyColoringAlgorithm{:substitution}
 end
 
 # ── GreedyColoringAlgorithm JSON structure ────────────────────────────────────
